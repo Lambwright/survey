@@ -1,0 +1,14 @@
+# Real client jobs, photos and KPS forms: never committed (the repo is public)
+samples/
+# Planning notes, prototypes and one-off scripts: real SROs, stores and names
+notes/
+spike/
+# KPS blank forms: Ben loads them once on his review screen instead (see web/README.md)
+web/public/forms/
+
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+.env*
+.claude/settings.local.json

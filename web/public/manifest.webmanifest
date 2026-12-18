@@ -1,0 +1,10 @@
+{
+  "name": "SURVEY · Einbau",
+  "short_name": "SURVEY",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1E1C1A",
+  "theme_color": "#1E1C1A",
+  "icons": []
+}

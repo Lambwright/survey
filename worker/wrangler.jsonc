@@ -1,0 +1,39 @@
+/**
+ * survey-worker: sync + review backend for SURVEY (KPS walk-in site surveys).
+ * Nothing here exists in Cloudflare yet. Each resource (Neon project, R2
+ * bucket, secrets, deploy) waits for Ben's approval (SERVER-PLAN.md).
+ */
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "survey-worker",
+	"main": "src/index.js",
+	"compatibility_date": "2026-09-03",
+	"compatibility_flags": ["nodejs_compat"],
+	"observability": { "enabled": true },
+	"upload_source_maps": true,
+	// Live at survey-worker.ben-a90.workers.dev. No per-version preview URLs.
+	"workers_dev": true,
+	"preview_urls": false,
+	// [vars] MUST stay declared here. Deploying with no [vars] block wipes any
+	// plain vars set in the dashboard (bit procore-worker). Secrets survive.
+	"vars": {
+		"AUTH_WORKER_URL": "https://auth.ben-a90.workers.dev",
+		"ALLOWED_ORIGIN": "https://lambwright.github.io",
+		// Installer links are APP_URL + "#/i/<token>". The token rides in the
+		// fragment so it never reaches a server log.
+		"APP_URL": "https://lambwright.github.io/survey/",
+		// Photos are deleted this many days after Ben approves a survey.
+		"PHOTO_RETENTION_DAYS": "90"
+	},
+	// No cron: the account is at its cap. Old photos are purged when Ben opens
+	// the job list (purge.js), with an R2 lifecycle rule as the backstop.
+	"services": [{ "binding": "AUTH_WORKER", "service": "auth" }],
+	// Private. Read back only through authed routes.
+	"r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "survey-photos" }]
+	/**
+	 * Secrets (`wrangler secret put <NAME>`), never in this file:
+	 *   DATABASE_URL     Neon connection string (the `survey` project)
+	 *   PIN_PEPPER       random, used to hash installer PINs
+	 *   AUTH_SERVICE_KEY optional: lets refused requests show in auth-worker's Security tab
+	 */
+}
