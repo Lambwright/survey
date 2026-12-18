@@ -69,6 +69,7 @@ export const reviewer = {
   createLink: (id, label) => r('POST', `/r/surveys/${id}/links`, { label }).then(asJson),
   revokeLink: (id, linkId) => r('POST', `/r/surveys/${id}/links/${linkId}/revoke`).then(asJson),
   remove: id => r('DELETE', `/r/surveys/${id}`).then(asJson),
+  readRequest: body => r('POST', '/r/intake/read', body).then(asJson),
   photo: id => r('GET', `/r/photos/${id}`).then(x => x.blob()),
 };
 

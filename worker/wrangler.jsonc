@@ -34,6 +34,7 @@
 	 * Secrets (`wrangler secret put <NAME>`), never in this file:
 	 *   DATABASE_URL     Neon connection string (the `survey` project)
 	 *   PIN_PEPPER       random, used to hash installer PINs
+	 *   ANTHROPIC_API_KEY reads KPS's request documents (intake.js); without it, only that route is off
 	 *   AUTH_SERVICE_KEY optional: lets refused requests show in auth-worker's Security tab
 	 */
 }

@@ -157,3 +157,25 @@ ul.links { padding-left: 18px; margin: 10px 0 0; }
 ul.links li { margin: 4px 0; }
 .job-row.left { text-align: left; width: 100%; }
 .row.end { align-items: flex-end; }
+
+/* New survey from KPS's documents */
+.dropzone { display: flex; flex-direction: column; gap: 10px; padding: 18px; border: 2px dashed var(--border-input); border-radius: var(--radius); }
+.dropzone.over { border-color: var(--accent); background: rgba(var(--accent-rgb), .12); }
+.intake-files { list-style: none; margin: 0; padding: 0; }
+.intake-files li { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--border-color); }
+.intake-issues { margin: 6px 0 0; padding-left: 20px; }
+.intake-issues li { margin: 4px 0; }
+.intake-box { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--border-color); }
+.intake-box .row > input, .intake-box .row > select { flex: 1 1 150px; min-width: 0; }
+.intake-check { display: grid; gap: 16px; }
+.intake-check > * { min-width: 0; }
+.intake-docs { display: flex; flex-direction: column; gap: 8px; }
+.intake-view { width: 100%; height: 70vh; margin: 0; overflow: auto; border: 1px solid var(--border-color); border-radius: var(--radius); background: var(--bg-card); white-space: pre-wrap; }
+iframe.intake-view { background: #fff; }
+.intake-view img { display: block; width: 100%; }
+pre.intake-view { padding: 10px; }
+main.wide-main { max-width: 1500px; }
+@media (min-width: 1000px) {
+  .intake-check { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .intake-docs { position: sticky; top: 64px; align-self: start; }
+}

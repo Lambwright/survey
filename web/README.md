@@ -26,6 +26,10 @@ npm run build
 | Sync engine: version-checked push, photo queue, pull, conflicts | `src/lib/sync.js` (+ `appSync.js` for when it runs) |
 | Sign-in, PIN screen, sync bar, conflict banner, links card, server list | `src/components/SyncUI.jsx` |
 
+## New survey from KPS's documents
+
+On the home screen, a signed-in reviewer drops everything KPS sent (PDFs, pictures, .xlsx) and can paste the email text. The files go to `POST /r/intake/read` on survey-worker, where Claude proposes the job details and box list. The check screen (`src/components/Intake.jsx`) shows them beside the originals; nothing is saved until **Create survey**. Excel files are turned into text in the browser (`src/lib/xlsx.js`). Not kept: the documents themselves. Not supported: .msg / .eml files.
+
 ## KPS form templates
 
 They're KPS's property (the footer says so), so they are **not** published with the app. On the Review & package tab, Ben clicks **Load KPS blank forms** once and picks the two PDFs; the browser keeps them (`src/lib/forms.js`, IndexedDB `files`). Installers never build the package. For local dev and the replay test, copies can sit in `public/forms/` (git-ignored).

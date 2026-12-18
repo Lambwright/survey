@@ -22,4 +22,6 @@ Routes are listed at the top of `src/index.js`.
 
 ## Secrets (`wrangler secret put`, never in files)
 
+- `ANTHROPIC_API_KEY`: reads KPS's request documents (`src/intake.js`). Without it only that route is off (503). The route stores nothing and logs only error types. Claude is told never to report measurements, and the app never puts anything from it in a measurement field.
+
 `DATABASE_URL`, `PIN_PEPPER`, and optionally `AUTH_SERVICE_KEY` (reports refusals to auth-worker's Security tab).

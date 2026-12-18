@@ -7,6 +7,7 @@ import { newJob, newBox, PROVINCES, boxTitle } from './lib/model.js';
 import { runChecks, summarize } from './lib/checks.js';
 import { deadlines, fmtTime, countdown } from './lib/deadline.js';
 import BoxEditor, { Issues } from './components/BoxEditor.jsx';
+import Intake from './components/Intake.jsx';
 import Photos from './components/Photos.jsx';
 import { Text, Select, Field } from './components/ui.jsx';
 
@@ -36,6 +37,7 @@ const STATUS = { draft: 'Draft', submitted: 'Submitted for review', changes: 'Ch
 function Home() {
   const [jobs, setJobs] = useState(null);
   const [store, setStore] = useState(null);
+  const [checking, setChecking] = useState(false); // a KPS request is open on the check screen
   const imp = useRef(null);
   const load = () => listJobs().then(j => setJobs(j.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))));
   useEffect(() => { load(); storageInfo().then(setStore); }, []);
@@ -49,8 +51,9 @@ function Home() {
   return (
     <>
       <header className="top"><div className="brand">SURVEY <span className="muted">· Einbau site surveys for KPS</span></div></header>
-      <main className="stack">
-        <div className="row gap wrap">
+      <main className={checking ? 'stack wide-main' : 'stack'}>
+        <Intake onActive={setChecking} />
+        {!checking && <><div className="row gap wrap">
           <button className="primary" onClick={create}>+ New survey</button>
           <button onClick={() => imp.current.click()}>Import survey file</button>
           <input ref={imp} type="file" accept=".json,application/json" hidden onChange={async e => { try { const id = await importJob(e.target.files[0]); go(`/job/${id}/job`); } catch (err) { alert(err.message); } e.target.value = ''; }} />
@@ -69,7 +72,7 @@ function Home() {
           {!store.persisted && <button className="xs" onClick={async () => { await requestPersist(); setStore(await storageInfo()); }}>Ask to keep it</button>}
         </p>}
         {jobs && <ServerSurveys localIds={new Set(jobs.map(j => j.id))} />}
-        <p className="muted small">Surveys are saved on this device first and sent to the server when there's signal. "Export survey file" still works as a backup.</p>
+        <p className="muted small">Surveys are saved on this device first and sent to the server when there's signal. "Export survey file" still works as a backup.</p></>}
       </main>
     </>
   );

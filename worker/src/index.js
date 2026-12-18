@@ -13,6 +13,7 @@
 //   GET    /r/surveys/:id/events                audit trail
 //   DELETE /r/surveys/:id                       admin only: survey, links, photos (R2 too)
 //   GET    /r/photos/:photoId                   JPEG
+//   POST   /r/intake/read                       { files } -> proposed job details; saves nothing
 // Installer (X-Survey-Link + X-Survey-Pin, scoped to one survey):
 //   GET    /i/survey
 //   PUT    /i/survey                            { baseVersion, doc }
@@ -21,13 +22,14 @@
 //   GET    /i/photos/:photoId
 //   DELETE /i/photos/:photoId
 //
-// Secrets: DATABASE_URL, PIN_PEPPER, AUTH_SERVICE_KEY (optional)
+// Secrets: DATABASE_URL, PIN_PEPPER, ANTHROPIC_API_KEY (intake only), AUTH_SERVICE_KEY (optional)
 
 import { json, fail, preflight, withCors } from "./http.js";
 import { makeRouter } from "./router.js";
 import { neonStore } from "./store.js";
 import * as R from "./reviewer.js";
 import * as I from "./installer.js";
+import { readRequest } from "./intake.js";
 import { putPhoto, getPhoto, deletePhoto } from "./photos.js";
 
 const ANY = { roles: ["reviewer"] }; // admin always passes
@@ -46,6 +48,7 @@ router.post("/r/surveys/:id/links", ANY, R.createLink);
 router.post("/r/surveys/:id/links/:linkId/revoke", ANY, R.revokeLink);
 router.get("/r/surveys/:id/events", ANY, R.listEvents);
 router.delete("/r/surveys/:id", { roles: ["admin"] }, R.deleteSurvey);
+router.post("/r/intake/read", ANY, ctx => readRequest(ctx));
 router.get("/r/photos/:photoId", ANY, ctx => getPhoto(ctx, null));
 
 router.get("/i/survey", INST, I.getMine);
