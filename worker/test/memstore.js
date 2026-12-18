@@ -54,7 +54,11 @@ export function memStore() {
     },
     createLink: async r => void links.set(r.id, { ...r, failed_pins: 0, revoked_at: null, locked_at: null }),
     listLinks: async sid => [...links.values()].filter(l => l.survey_id === sid).map(({ token_hash: _t, pin_hash: _p, ...l }) => l),
-    findLinkByTokenHash: async h => [...links.values()].find(l => l.token_hash === h) || null,
+    // A copy, like a real query result: later changes don't show in it.
+    async findLinkByTokenHash(h) {
+      const l = [...links.values()].find(x => x.token_hash === h);
+      return l ? { ...l } : null;
+    },
     async revokeLink(id, sid) {
       const l = links.get(id);
       if (!l || l.survey_id !== sid) return null;
@@ -67,9 +71,12 @@ export function memStore() {
       if (l.failed_pins >= max) l.locked_at ??= now();
       return l.failed_pins;
     },
-    async recordLinkUse(id) {
+    async claimLinkUse(id, max) {
       const l = links.get(id);
-      if (l && !l.locked_at) { l.failed_pins = 0; l.last_used_at = now(); }
+      if (!l || l.locked_at || l.revoked_at || l.failed_pins >= max) return null;
+      l.failed_pins = 0;
+      l.last_used_at = now();
+      return { id };
     },
     dueForPurge: async (cutoff, limit) => [...surveys.values()].filter(s => s.approved_at && new Date(s.approved_at) < cutoff && !s.photos_purged_at).slice(0, limit).map(s => ({ id: s.id })),
     async markPurged(id) {

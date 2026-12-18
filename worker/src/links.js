@@ -82,5 +82,11 @@ export async function checkInstaller(request, env, store, now = new Date()) {
     }
     return { ok: false, status: 401, error: "wrong_pin", message: `Wrong PIN. ${attemptsLeft} tries left.`, attemptsLeft, outcome: "wrong_pin" };
   }
+  // Claim the link in the same row the wrong guesses count on. In a burst of guesses, all past the
+  // check above, the right one still loses if the link locked first.
+  if (!(await store.claimLinkUse(link.id, MAX_PIN_FAILURES))) {
+    const [status, error, message] = REFUSALS.locked;
+    return { ok: false, status, error, message, outcome: "link_locked" };
+  }
   return { ok: true, link };
 }

@@ -87,7 +87,9 @@ export function neonStore(env) {
         where id = ${id} returning failed_pins`);
       return r ? r.failed_pins : max;
     },
-    recordLinkUse: id => sql`update links set failed_pins = 0, last_used_at = now() where id = ${id} and locked_at is null`,
+    // Atomic too: resets the count only if the link is still usable; null means it isn't.
+    claimLinkUse: async (id, max) => one(await sql`update links set failed_pins = 0, last_used_at = now()
+        where id = ${id} and locked_at is null and failed_pins < ${max} and revoked_at is null returning id`),
 
     dueForPurge: (cutoff, limit) => sql`select id from surveys where approved_at < ${cutoff.toISOString()} and photos_purged_at is null order by approved_at limit ${limit}`,
     async markPurged(id) {

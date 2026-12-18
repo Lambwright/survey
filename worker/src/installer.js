@@ -12,7 +12,9 @@ export async function getMine(ctx) {
   const row = await ctx.store.getSurvey(ctx.link.survey_id);
   if (!row) return fail(404, "survey_not_found");
   const photos = await ctx.store.listPhotos(row.id);
-  return json({ ...present(row), photos: photos.map(p => ({ id: p.id, bytes: p.bytes })), readOnly: !INSTALLER_EDITABLE.includes(row.status), expiresAt: ctx.link.expires_at });
+  const out = present(row);
+  delete out.doc.reviewNotes; // Ben's private notes; saveMine keeps the server's copy
+  return json({ ...out, photos: photos.map(p => ({ id: p.id, bytes: p.bytes })), readOnly: !INSTALLER_EDITABLE.includes(row.status), expiresAt: ctx.link.expires_at });
 }
 
 export async function saveMine(ctx) {

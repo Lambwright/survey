@@ -53,7 +53,6 @@ export function makeRouter() {
             return fail(chk.status, chk.error, { message: chk.message, ...(chk.attemptsLeft != null && { attemptsLeft: chk.attemptsLeft }) });
           }
           ctx.link = chk.link;
-          executionCtx.waitUntil(store.recordLinkUse(chk.link.id).catch(() => {}));
         }
         const res = await route.handler(ctx);
         if (ctx.auth?.refreshedToken) res.headers.set("X-Refreshed-Token", ctx.auth.refreshedToken);

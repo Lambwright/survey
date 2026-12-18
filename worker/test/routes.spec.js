@@ -24,7 +24,10 @@ async function call(method, path, { as, body, headers = {}, raw } = {}) {
 }
 
 const ID = "11111111-2222-3333-4444-555555555555";
-const job = (extra = {}) => ({ id: ID, sro: "S10001", storeNo: "0001", deadlineDate: "2026-12-10", boxes: [], reviewNotes: "", fixList: "", ...extra });
+// Always ahead of today, so link expiry (deadline + 7 days) never depends on when the tests run.
+const dayFromNow = n => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+const DEADLINE = dayFromNow(10);
+const job = (extra = {}) => ({ id: ID, sro: "S10001", storeNo: "0001", deadlineDate: DEADLINE, boxes: [], reviewNotes: "", fixList: "", ...extra });
 
 async function setup() {
   expect((await call("POST", "/r/surveys", { as: "ben", body: job() })).status).toBe(201);
@@ -75,7 +78,7 @@ describe("Ben's side", () => {
     expect(link.url).toMatch(/^https:\/\/app\.test\/survey\/#\/i\/[A-Za-z0-9_-]{43}$/);
     expect(JSON.stringify(row)).not.toContain(link.pin);
     expect(JSON.stringify(row)).not.toContain(link.url.split("#/i/")[1]);
-    expect(row.expires_at).toBe("2026-12-17T23:59:59.000Z");
+    expect(row.expires_at).toBe(`${new Date(Date.parse(DEADLINE) + 7 * 86_400_000).toISOString().slice(0, 10)}T23:59:59.000Z`);
     const g = await call("GET", `/r/surveys/${ID}`, { as: "ben" });
     expect(g.body.links[0]).toMatchObject({ label: "Dave", state: "ok" });
     expect(g.body.links[0].pin_hash).toBeUndefined();
@@ -97,6 +100,33 @@ describe("installer side", () => {
     expect((await call("GET", "/i/survey", { headers: wrong })).status).toBe(423);
     expect((await call("GET", "/i/survey", { headers: inst })).status).toBe(423); // right PIN too late
     expect(store._.events.some(e => e.action === "link_locked")).toBe(true);
+  });
+
+  it("a burst of guesses can't get past the lock", async () => {
+    const { inst } = await setup();
+    const right = inst["X-Survey-Pin"];
+    // Hold every lookup until all have read the link as unlocked, then let them race.
+    const find = store.findLinkByTokenHash;
+    let open, seen = 0;
+    const gate = new Promise(r => (open = r));
+    store.findLinkByTokenHash = async h => { const l = await find(h); if (++seen === 21) open(); await gate; return l; };
+    // The right guess arrives last: hold its claim until the wrong ones are counted.
+    const claim = store.claimLinkUse;
+    store.claimLinkUse = async (...a) => { await new Promise(r => setTimeout(r, 50)); return claim(...a); };
+    const pins = Array.from({ length: 21 }, (_, i) => String(i).padStart(6, "0")).filter(p => p !== right).slice(0, 20);
+    const res = await Promise.all([...pins, right].map(p => call("GET", "/i/survey", { headers: { ...inst, "X-Survey-Pin": p } })));
+    expect(res.at(-1).status).toBe(423);
+    expect(res.some(r => r.status === 200)).toBe(false);
+  });
+
+  it("never sends Ben's review notes to the installer, and keeps them on save", async () => {
+    const { inst } = await setup();
+    await call("PUT", `/r/surveys/${ID}`, { as: "ben", body: { baseVersion: 1, doc: job({ reviewNotes: "private", fixList: "redo door 1" }) } });
+    const g = await call("GET", "/i/survey", { headers: inst });
+    expect(g.body.doc.fixList).toBe("redo door 1");
+    expect(JSON.stringify(g.body)).not.toContain("private");
+    expect((await call("PUT", "/i/survey", { headers: inst, body: { baseVersion: 2, doc: g.body.doc } })).status).toBe(200);
+    expect((await call("GET", `/r/surveys/${ID}`, { as: "ben" })).body.doc.reviewNotes).toBe("private");
   });
 
   it("a right PIN resets the failure count", async () => {
