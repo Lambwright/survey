@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { deflateRawSync } from 'node:zlib';
 import { xlsxText } from './xlsx.js';
-import { prepareFile, requestBody, jobFromIntake, sameSro } from './intake.js';
+import { openZips, prepareFile, requestBody, jobFromIntake, sameSro } from './intake.js';
 
 // A minimal zip, one file stored and the rest compressed, like a real workbook.
 function zip(files) {
@@ -38,6 +38,22 @@ describe('intake', () => {
     await expect(prepareFile(new File(['x'], 'mail.msg'))).rejects.toThrow(/email box/);
     await expect(prepareFile(new File(['x'], 'broken.xlsx'))).rejects.toThrow(/Excel/);
     await expect(prepareFile(new File(['x'], 'a.docx'))).rejects.toThrow(/not a PDF/);
+  });
+
+  it('opens a zip of attachments, folders and all, and skips system files', async () => {
+    const z = new File([zip({ 'KPS/SRO.pdf': '%PDF-1', 'KPS/': '', '__MACOSX/KPS/._SRO.pdf': 'x', 'KPS/plans/plan #1.pdf': '%PDF-2' })], 'Attachments.zip');
+    const { files, errors } = await openZips([z, new File(['a'], 'loose.png')]);
+    expect(errors).toEqual([]);
+    expect(files.map(f => f.name)).toEqual(['SRO.pdf', 'plan #1.pdf', 'loose.png']);
+    expect(await files[1].text()).toBe('%PDF-2');
+  });
+
+  it('explains zips it can\'t use, without losing the other files', async () => {
+    const locked = zip({ 'a.pdf': '%PDF-1' });
+    locked.writeUInt16LE(1, locked.indexOf(Buffer.from([0x50, 0x4b, 1, 2])) + 8);
+    const r = await openZips([new File(['nope'], 'bad.zip'), new File([locked], 'locked.zip'), new File([zip({})], 'empty.zip'), new File(['a'], 'b.png')]);
+    expect(r.files.map(f => f.name)).toEqual(['b.png']);
+    expect(r.errors).toEqual(['bad.zip: couldn\'t open this zip.', 'a.pdf: password-protected in locked.zip. Unzip it first.', 'empty.zip: there\'s nothing in this zip.']);
   });
 
   it('makes a survey with no defaults standing in for missing details, and nothing measured', () => {

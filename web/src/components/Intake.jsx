@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { listJobs, putJob } from '../lib/db.js';
 import { getToken, reviewer, isOffline } from '../lib/api.js';
 import { PROVINCES, KPS_TYPES } from '../lib/model.js';
-import { prepareFile, requestBody, jobFromIntake, sameSro, FIELD_LABELS, DOC_LABELS, MAX_FILES, MAX_MB } from '../lib/intake.js';
+import { openZips, prepareFile, requestBody, jobFromIntake, sameSro, FIELD_LABELS, DOC_LABELS, MAX_FILES, MAX_MB } from '../lib/intake.js';
 import { putOnServer } from './SyncUI.jsx';
 import { Field } from './ui.jsx';
 
@@ -47,8 +47,9 @@ export default function Intake({ onActive }) {
 
   if (!signedIn) return <div className="dropzone muted small">Sign in as reviewer to start a survey from KPS's documents. <a href="#/signin">Reviewer sign-in</a></div>;
 
-  async function add(files) {
-    const ready = [], bad = [];
+  async function add(dropped) {
+    const { files, errors: bad } = await openZips(dropped);
+    const ready = [];
     for (const f of files) { try { ready.push(await prepareFile(f)); } catch (e) { bad.push(e.message); } }
     setDocs(cur => [...cur, ...ready.filter(d => !cur.some(c => c.name === d.name && c.size === d.size && c.text === d.text))]);
     setErrs(bad);
@@ -89,10 +90,10 @@ export default function Intake({ onActive }) {
         onDragOver={e => { e.preventDefault(); setOver(true); }}
         onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false); }}
         onDrop={e => { e.preventDefault(); setOver(false); if (!busy) add([...e.dataTransfer.files]); }}>
-        <div><b>New request from KPS?</b> Drop all the documents here together: SRO, plans, worksheet, forms.</div>
+        <div><b>New request from KPS?</b> Drop all the documents here together: SRO, plans, worksheet, forms. A .zip of the email's attachments works too.</div>
         <div className="row gap wrap">
           <button disabled={!!busy} onClick={() => input.current.click()}>Choose files</button>
-          <input ref={input} type="file" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.xlsx,.xlsm,.txt" onChange={e => { add([...e.target.files]); e.target.value = ''; }} />
+          <input ref={input} type="file" multiple hidden accept=".zip,.pdf,.png,.jpg,.jpeg,.xlsx,.xlsm,.txt" onChange={e => { add([...e.target.files]); e.target.value = ''; }} />
         </div>
         {!!docs.length && <ul className="intake-files">{docs.map(d => (
           <li key={d.name + d.size}><span className="clip">{d.name}</span><button className="ghost xs" disabled={!!busy} aria-label={`Remove ${d.name}`} onClick={() => setDocs(docs.filter(x => x !== d))}>×</button></li>

@@ -2,6 +2,7 @@
 // /r/intake/read), and turn the checked answer into a survey.
 import { newJob, newBox } from './model.js';
 import { xlsxText } from './xlsx.js';
+import { zipEntries } from './unzip.js';
 
 export const MAX_FILES = 20;
 export const MAX_MB = 12;
@@ -15,6 +16,27 @@ export const FIELD_LABELS = [
 ];
 export const DOC_LABELS = { sro: 'SRO', plan: 'Plan', worksheet: 'Worksheet', email: 'Email', blank_form: 'Blank form', instructions: 'Instructions', photos: 'Photos', other: 'Other' };
 
+// Swaps each .zip for the files inside it. -> { files, errors }
+export async function openZips(dropped) {
+  const files = [], errors = [];
+  for (const f of dropped) {
+    if (extOf(f.name) !== 'zip') { files.push(f); continue; }
+    try {
+      const entries = zipEntries(await f.arrayBuffer()).filter(e => !/(^|\/)(__MACOSX\/|\.|thumbs\.db$|desktop\.ini$)/i.test(e.name));
+      if (!entries.length) errors.push(`${f.name}: there's nothing in this zip.`);
+      for (const e of entries) {
+        const name = e.name.split('/').pop();
+        if (e.encrypted) errors.push(`${name}: password-protected in ${f.name}. Unzip it first.`);
+        else if (e.size > MAX_MB * 1024 * 1024) errors.push(`${name}: left out, too big to read (${Math.round(e.size / 1024 / 1024)} MB).`);
+        else {
+          try { files.push(new File([await e.blob()], name)); } catch { errors.push(`${name}: couldn't be taken out of ${f.name}.`); }
+        }
+      }
+    } catch { errors.push(`${f.name}: couldn't open this zip.`); }
+  }
+  return { files, errors };
+}
+
 // -> { name, kind: 'file'|'text', type, size, blob?, text? }, or throws a message for the person.
 export async function prepareFile(file) {
   const ext = extOf(file.name);
@@ -25,7 +47,7 @@ export async function prepareFile(file) {
   }
   if (ext === 'txt') return { name: file.name, kind: 'text', size: 0, text: await file.text() };
   if (ext === 'msg' || ext === 'eml') throw new Error(`${file.name}: emails can't be dropped in yet. Paste its text into the email box, and drop its attachments.`);
-  throw new Error(`${file.name}: not a PDF, picture or Excel (.xlsx) file.`);
+  throw new Error(`${file.name}: not a PDF, picture, Excel (.xlsx) or zip file.`);
 }
 
 async function base64(blob) {
