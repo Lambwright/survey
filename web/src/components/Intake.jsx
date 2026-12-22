@@ -37,7 +37,9 @@ export default function Intake({ onActive }) {
   const signedIn = !!getToken();
   const started = docs.length > 0 || !!email || errs.length > 0;
 
-  useEffect(() => { onActive?.(!!result); }, [result, onActive]);
+  // The home screen hides everything else once a request is started.
+  useEffect(() => { onActive?.(result ? 'check' : started ? 'docs' : ''); }, [result, started, onActive]);
+  const cancel = () => { setDocs([]); setEmail(''); setErrs([]); setResult(null); };
   // A file dropped beside the box would otherwise replace the app with that file.
   useEffect(() => {
     const stop = e => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault(); };
@@ -59,7 +61,7 @@ export default function Intake({ onActive }) {
     : mb > MAX_MB ? `${mb.toFixed(1)} MB is too much to read at once (limit ${MAX_MB} MB). Remove photo reports first.` : '';
 
   async function read() {
-    setBusy('Reading the documents. This can take a minute or two…'); setErrs([]);
+    setBusy('Claude is reading the documents. This can take a minute or two…'); setErrs([]);
     const all = email.trim() ? [...docs, { name: 'Pasted email', kind: 'text', size: 0, text: email.trim() }] : docs;
     try {
       const r = await reviewer.readRequest(await requestBody(all));
@@ -90,9 +92,9 @@ export default function Intake({ onActive }) {
         onDragOver={e => { e.preventDefault(); setOver(true); }}
         onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false); }}
         onDrop={e => { e.preventDefault(); setOver(false); if (!busy) add([...e.dataTransfer.files]); }}>
-        <div><b>New request from KPS?</b> Drop all the documents here together: SRO, plans, worksheet, forms. A .zip of the email's attachments works too.</div>
+        <div><b>New survey</b> <span className="muted">· Drop everything KPS sent here, or a .zip of the email's attachments.</span></div>
         <div className="row gap wrap">
-          <button disabled={!!busy} onClick={() => input.current.click()}>Choose files</button>
+          <button disabled={!!busy} onClick={() => input.current.click()}>{docs.length ? 'Add files' : 'Choose files'}</button>
           <input ref={input} type="file" multiple hidden accept=".zip,.pdf,.png,.jpg,.jpeg,.xlsx,.xlsm,.txt" onChange={e => { add([...e.target.files]); e.target.value = ''; }} />
         </div>
         {!!docs.length && <ul className="intake-files">{docs.map(d => (
@@ -101,8 +103,9 @@ export default function Intake({ onActive }) {
         {started && <>
           <Field label="Email text (optional)" wide><textarea rows={3} value={email} disabled={!!busy} placeholder="Paste the email if it says anything the documents don't" onChange={e => setEmail(e.target.value)} /></Field>
           <div className="row gap wrap">
-            <button className="primary" disabled={!!busy || !!tooMuch || !(docs.length || email.trim())} onClick={read}>{busy ? 'Reading…' : 'Read documents'}</button>
-            <span className="muted small">Sends them to Claude (Anthropic) to read. You check everything before a survey is created.</span>
+            <button className="primary" disabled={!!busy || !!tooMuch || !(docs.length || email.trim())} onClick={read}>{busy ? 'Parsing…' : 'Parse with Claude'}</button>
+            <button className="ghost" disabled={!!busy} onClick={cancel}>Cancel</button>
+            <span className="muted small">You check everything before a survey is created.</span>
           </div>
         </>}
         {tooMuch && <div className="warn small">{tooMuch}</div>}
@@ -128,7 +131,7 @@ export default function Intake({ onActive }) {
       <div className="row between wrap gap"><h2>Check the request</h2><button className="ghost" disabled={!!busy} onClick={() => { if (confirm('Throw away these details? The documents stay in the list.')) setResult(null); }}>Back</button></div>
       <div className="intake-check">
         <div className="stack">
-          {dup && <div className="banner changes">There's already a survey for SRO {dup.sro}. <a href="#/" onClick={e => { e.preventDefault(); setResult(null); setDocs([]); }}>Cancel this one</a></div>}
+          {dup && <div className="banner changes">There's already a survey for SRO {dup.sro}. <a href="#/" onClick={e => { e.preventDefault(); cancel(); }}>Cancel this one</a></div>}
           {!!r.issues.length && <div className="card"><h3>Sort out before creating</h3><ul className="intake-issues">{r.issues.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
           <div className="card"><h3>Job</h3><div className="grid">{FIELD_LABELS.map(([k, label]) => (
             <label key={k} className="field"><span className="field-label">{label}</span>
