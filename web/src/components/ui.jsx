@@ -42,12 +42,13 @@ export function Dim({ label, value, onChange, placeholder = 'e.g. 75 1/2' }) {
   );
 }
 
-export function YN({ label, value, onChange, yes = 'Y', no = 'N' }) {
+export function YN({ label, value, onChange, yes = 'Y', no = 'N', unsure }) {
   return (
     <Field label={label}>
       <div className="seg">
         <button type="button" className={value === true ? 'on' : ''} onClick={() => onChange(value === true ? null : true)}>{yes}</button>
         <button type="button" className={value === false ? 'on' : ''} onClick={() => onChange(value === false ? null : false)}>{no}</button>
+        {unsure && <button type="button" className={value === 'unsure' ? 'on' : ''} onClick={() => onChange(value === 'unsure' ? null : 'unsure')}>Not sure</button>}
       </div>
     </Field>
   );

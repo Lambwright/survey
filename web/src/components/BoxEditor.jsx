@@ -35,6 +35,7 @@ export default function BoxEditor({ job, box, onChange, onDelete, issues }) {
           <Text label="Floor exterior finish" {...f('floorExtFinish')} list="finishes" />
           <YN label="Cove base" {...f('coveBase')} />
           {box.coveBase && <Text label="Cove base finish" {...f('coveBaseFinish')} list="finishes" />}
+          {box.coveBase && <Dim label="Cove base height" {...f('coveBaseHeight')} placeholder="5 1/2" />}
           <Text label="KYSOR serial (on the panel label)" {...f('kysorSerial')} />
         </div>
       </section>
@@ -48,6 +49,10 @@ export default function BoxEditor({ job, box, onChange, onDelete, issues }) {
           <Dim label="Interior height" {...f('intHeight')} />
           <Dim label="Exterior height" {...f('extHeight')} />
           <Dim label="Wall thickness" {...f('wallThick')} placeholder="4" />
+          <Dim label="Top panel thickness" {...f('topThick')} placeholder="4" />
+          <YN label="Battens on the box now" {...f('battens')} />
+          <YN label="Drop ceiling outside the box" {...f('dropCeiling')} />
+          {box.dropCeiling && <Dim label="Floor to drop ceiling" {...f('dropCeilingHeight')} />}
           <YN label="Concealed tops" {...f('concealedTops')} />
           <YN label="Windows" {...f('windows')} />
           {box.windows && <>
@@ -97,8 +102,13 @@ function OpeningFields({ o, box, up }) {
       <Text label="Which wall" {...f('wall')} placeholder="Front, aisle side" />
       <Select label="Door type" {...f('type')} options={DOOR_TYPES} />
       <Choice label="Slide / swing direction" {...f('direction')} options={['Left', 'Right', 'Both ways', 'Up']} />
-      <Dim label="Opening width" {...f('width')} />
-      <Dim label="Opening height" {...f('height')} />
+      <Dim label="Opening width (the hole in the wall)" {...f('width')} />
+      <Dim label="Opening height (the hole in the wall)" {...f('height')} />
+      <Dim label="Door width (the door itself)" {...f('doorWidth')} />
+      <Dim label="Door height (the door itself)" {...f('doorHeight')} />
+      <Dim label="Left edge of opening to nearest wall or corner" {...f('clearLeft')} />
+      <Dim label="Right edge of opening to nearest wall or corner" {...f('clearRight')} />
+      <Text label="What's on each side" {...f('beside')} placeholder="Left: wall. Right: corner of the box" />
       <Text label="Door interior finish" {...f('intFinish')} list="finishes" placeholder={box.intFinish} />
       <Text label="Door exterior finish" {...f('extFinish')} list="finishes" placeholder={box.extFinish} />
       <Dim label="Wall thickness at door" {...f('wallThick')} placeholder={box.wallThick?.raw || '4'} />
@@ -106,8 +116,8 @@ function OpeningFields({ o, box, up }) {
       <Text label="Model / serial #" {...f('modelSerial')} />
       <Text label="System (rack) #" {...f('rackNo')} placeholder="if available" />
       <Choice label="Jamb guard condition" {...f('jambGuard')} options={['Good', 'Fair', 'Bad', 'Needs Replaced']} />
-      <YN label="Offsets needed" {...f('offsetsNeeded')} />
-      {o.offsetsNeeded && <Dim label="Depth to clear for offset" {...f('offsetDepth')} />}
+      <YN label="Offsets needed" {...f('offsetsNeeded')} unsure />
+      {o.offsetsNeeded === true && <Dim label="Depth to clear for offset" {...f('offsetDepth')} />}
       <YN label="Concrete curbs" {...f('curbs')} />
       {o.curbs && <div className="field"><span className="field-label">Curbs where</span><div className="row gap"><Check label="Interior" {...f('curbInt')} /><Check label="Exterior" {...f('curbExt')} /></div></div>}
       {o.curbs && o.curbInt && <Dim label="Curb height interior" {...f('curbHeightInt')} />}

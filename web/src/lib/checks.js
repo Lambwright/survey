@@ -41,7 +41,7 @@ export function runChecks(job, photos = []) {
     if (b.role === 'connecting' && !b.connectsTo) add('block', `box:${b.id}:connects`, `${t}: connecting box, but which box does it connect to?`, where);
     for (const [k, label] of [['intFinish', 'interior finish'], ['extFinish', 'exterior finish'], ['floorIntFinish', 'floor interior finish']])
       if (!b[k]?.trim()) add('block', `box:${b.id}:${k}`, `${t}: ${label} is missing.`, where);
-    for (const [k, label] of [['intWidth', 'interior width'], ['intLength', 'interior length'], ['intHeight', 'interior height'], ['extHeight', 'exterior height'], ['wallThick', 'wall thickness']])
+    for (const [k, label] of [['intWidth', 'interior width'], ['intLength', 'interior length'], ['intHeight', 'interior height'], ['extHeight', 'exterior height'], ['wallThick', 'wall thickness'], ['topThick', 'top panel thickness']])
       if (!has(b[k])) add('block', `box:${b.id}:${k}`, `${t}: ${label} not measured.`, where);
     if (has(b.wallThick) && (b.wallThick.v < 2 * IN || b.wallThick.v > 8 * IN))
       add('warn', `box:${b.id}:wallrange`, `${t}: wall thickness ${formatDim(b.wallThick.v)} is unusual (expect 2" to 8").`, where);
@@ -49,13 +49,17 @@ export function runChecks(job, photos = []) {
       add('block', `box:${b.id}:height`, `${t}: exterior height ${formatDim(b.extHeight.v)} is less than interior ${formatDim(b.intHeight.v)}.`, where);
     if (has(b.intHeight) && has(b.extHeight) && has(b.wallThick) && b.extHeight.v - b.intHeight.v > 3 * b.wallThick.v)
       add('warn', `box:${b.id}:heightgap`, `${t}: exterior is ${formatDim(b.extHeight.v - b.intHeight.v)} taller than interior. Check both.`, where);
-    for (const [k, label] of [['coveBase', 'cove base'], ['windows', 'windows'], ['concealedTops', 'concealed tops']])
+    if (has(b.intHeight) && has(b.extHeight) && has(b.topThick) && Math.abs(b.extHeight.v - b.intHeight.v - b.topThick.v) > IN)
+      add('warn', `box:${b.id}:heightsum`, `${t}: interior height + top panel = ${formatDim(b.intHeight.v + b.topThick.v)}, but exterior height is ${formatDim(b.extHeight.v)}. Check them, or note a raised floor.`, where);
+    for (const [k, label] of [['coveBase', 'cove base'], ['windows', 'windows'], ['concealedTops', 'concealed tops'], ['battens', 'battens'], ['dropCeiling', 'drop ceiling outside']])
       if (!yn(b[k])) add('block', `box:${b.id}:${k}`, `${t}: answer Y/N for ${label}.`, where);
+    if (b.coveBase && !has(b.coveBaseHeight)) add('block', `box:${b.id}:coveheight`, `${t}: cove base height?`, where);
+    if (b.dropCeiling && !has(b.dropCeilingHeight)) add('block', `box:${b.id}:dropheight`, `${t}: height from floor to drop ceiling?`, where);
     if (b.windows && !(has(b.windowLength) && has(b.windowHeight) && has(b.windowFromFloor)))
       add('block', `box:${b.id}:windowdims`, `${t}: windows present, so length, height and height from floor are needed.`, where);
     for (const [k, label] of Object.entries({ intWidth: 'width', intLength: 'length', intHeight: 'height', extHeight: 'exterior height' }))
       if (b[k]?.note) add('warn', `box:${b.id}:${k}:note`, `${t}: interior ${label} ${b[k].note}.`, where);
-    if (!b.openings.length && !b.lineups.length) add('warn', `box:${b.id}:nodoors`, `${t}: no doors or lineups recorded.`, where);
+    if (!b.openings.length && !b.lineups.length) add(b.role === 'connecting' ? 'warn' : 'block', `box:${b.id}:nodoors`, `${t}: no doors or lineups added.`, where);
 
     const longest = Math.max(b.intWidth?.v || 0, b.intLength?.v || 0);
     for (const o of b.openings) {
@@ -63,13 +67,20 @@ export function runChecks(job, photos = []) {
       if (!o.type) add('block', `o:${o.id}:type`, `${on}: door type?`, ow);
       if (!o.direction?.trim()) add('block', `o:${o.id}:dir`, `${on}: slide / swing direction?`, ow);
       if (!has(o.width) || !has(o.height)) add('block', `o:${o.id}:size`, `${on}: opening width and height needed.`, ow);
+      if (!has(o.doorWidth) || !has(o.doorHeight)) add('block', `o:${o.id}:doorsize`, `${on}: width and height of the door itself needed (the opening is measured separately).`, ow);
+      for (const [k, dk, label] of [['width', 'doorWidth', 'width'], ['height', 'doorHeight', 'height']]) if (o.type !== 'infit' && has(o[k]) && has(o[dk])) {
+        if (o[k].v === o[dk].v) add('warn', `o:${o.id}:${dk}:same`, `${on}: door and opening ${label} are both ${formatDim(o[k].v)}. Were both measured?`, ow);
+        if (o[k].v > o[dk].v) add('warn', `o:${o.id}:${dk}:small`, `${on}: door ${label} ${formatDim(o[dk].v)} is smaller than the opening ${formatDim(o[k].v)}. Were they swapped?`, ow);
+      }
+      if (!has(o.clearLeft) || !has(o.clearRight)) add('block', `o:${o.id}:clear`, `${on}: distance from each side of the opening to the nearest wall or corner?`, ow);
       if (longest && has(o.width) && o.width.v >= longest) add('block', `o:${o.id}:fits`, `${on}: opening ${formatDim(o.width.v)} is wider than the box's longest wall ${formatDim(longest)}.`, ow);
       if (has(b.intHeight) && has(o.height) && o.height.v >= b.intHeight.v) add('block', `o:${o.id}:fitsh`, `${on}: opening ${formatDim(o.height.v)} is as tall as the box ${formatDim(b.intHeight.v)}.`, ow);
       if (!o.jambGuard) add('block', `o:${o.id}:jamb`, `${on}: jamb guard condition? (KPS requires it.)`, ow);
       if (!o.manufacturer?.trim()) add('warn', `o:${o.id}:mfr`, `${on}: door manufacturer missing.`, ow);
       if (!o.modelSerial?.trim()) add('warn', `o:${o.id}:serial`, `${on}: model / serial missing (photograph the label if you can't read it).`, ow);
-      if (!yn(o.offsetsNeeded)) add('block', `o:${o.id}:offsets`, `${on}: offsets needed Y/N?`, ow);
-      if (o.offsetsNeeded && !has(o.offsetDepth)) add('block', `o:${o.id}:offsetdepth`, `${on}: offset depth to clear?`, ow);
+      if (o.offsetsNeeded === 'unsure') add('warn', `o:${o.id}:offsetsunsure`, `${on}: not sure if offsets are needed. Left blank on the KPS forms.`, ow);
+      else if (!yn(o.offsetsNeeded)) add('block', `o:${o.id}:offsets`, `${on}: offsets needed Y/N?`, ow);
+      if (o.offsetsNeeded === true && !has(o.offsetDepth)) add('block', `o:${o.id}:offsetdepth`, `${on}: offset depth to clear?`, ow);
       if (!yn(o.curbs)) add('block', `o:${o.id}:curbs`, `${on}: concrete curbs Y/N?`, ow);
       if (o.curbs && !o.curbInt && !o.curbExt) add('block', `o:${o.id}:curbside`, `${on}: curbs interior, exterior or both?`, ow);
       if (o.curbs && o.curbInt && !has(o.curbHeightInt)) add('block', `o:${o.id}:curbhi`, `${on}: interior curb height?`, ow);

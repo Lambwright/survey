@@ -2,7 +2,7 @@
 // (kept privately with the samples): cover + contents, then per primary box: Remodel Scope Form
 // (with its connecting boxes), Door Info Sheets, lineup tables, sketches, photos 6 per page; then
 // the signed SRO photo. Forms are filled then flattened so every viewer shows the same thing.
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFRadioGroup, PDFCheckBox, StandardFonts, rgb } from 'pdf-lib';
 import { header as SH, boxes as SB, YES, NO } from './scopeFormMap.js';
 import { formatDim } from './dims.js';
 import { shotList, boxTitle, doorTypeLabel, SEGMENT_KINDS, captionFor } from './model.js';
@@ -15,6 +15,15 @@ const BASE = import.meta.env?.BASE_URL ?? '/';
 const fd = d => (d && d.v != null ? formatDim(d.v, { unit: false }) : '');
 const fdu = d => (d && d.v != null ? formatDim(d.v) : '');
 const dmy = iso => (iso ? iso.split('-').reverse().join('-') : '');
+
+// Site measurements the KPS forms have no blank for.
+function extraRows(b) {
+  const yn = v => (v === true ? 'Yes' : v === false ? 'No' : '');
+  const rows = [['Top panel thickness', fdu(b.topThick)], ['Existing battens', yn(b.battens)], ['Cove base height', b.coveBase ? fdu(b.coveBaseHeight) : ''],
+    ['Floor to drop ceiling, outside', b.dropCeiling ? fdu(b.dropCeilingHeight) : b.dropCeiling === false ? 'No drop ceiling' : '']];
+  for (const o of b.openings) rows.push([`${o.name}: left of opening to wall or corner`, fdu(o.clearLeft)], [`${o.name}: right of opening to wall or corner`, fdu(o.clearRight)], [`${o.name}: what's beside it`, o.beside]);
+  return rows.filter(r => r[1]);
+}
 
 function wrap(text, f, size, width) {
   const out = [];
@@ -31,6 +40,24 @@ function wrap(text, f, size, width) {
 
 // pdf-lib's standard fonts are WinAnsi: replace characters it can't encode.
 const safe = s => String(s ?? '').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/[^\x20-\x7E\n -ÿ·•]/g, '?');
+
+// The Scope Form's own Y/N marks are tiny ticks, and some PDF viewers don't show them at all.
+// Replace them with drawn shapes: a ring around Y or N, a tick on the words (Hinge, Left...).
+function drawScopeMarks(f, form) {
+  for (const fld of form.getFields()) {
+    const ring = fld instanceof PDFRadioGroup;
+    if (!ring && !(fld instanceof PDFCheckBox)) continue;
+    for (const w of fld.acroField.getWidgets()) {
+      const { width: a, height: c } = w.getRectangle(), states = w.dict.lookup(PDFName.of('AP')).lookup(PDFName.of('N'));
+      const x = a / 2, y = c / 2, rx = x - 0.6, ry = y - 0.6, kx = 0.5523 * rx, ky = 0.5523 * ry;
+      const path = ring
+        ? `${x + rx} ${y} m ${x + rx} ${y + ky} ${x + kx} ${y + ry} ${x} ${y + ry} c ${x - kx} ${y + ry} ${x - rx} ${y + ky} ${x - rx} ${y} c ${x - rx} ${y - ky} ${x - kx} ${y - ry} ${x} ${y - ry} c ${x + kx} ${y - ry} ${x + rx} ${y - ky} ${x + rx} ${y} c S`
+        : `1 ${y} m ${a * 0.38} 1.2 l ${a - 1} ${c - 1} l S`;
+      for (const [key] of states.entries()) if (key !== PDFName.of('Off'))
+        states.set(key, f.context.register(f.context.stream(`q 0.1 0.25 0.7 RG 1.3 w ${path} Q`, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, a, c] })));
+    }
+  }
+}
 
 export async function buildPackage(job, photos, { fetchTemplate } = {}) {
   const getT = fetchTemplate || (name => fetch(`${BASE}forms/${name}`).then(r => { if (!r.ok) throw new Error(`Form template ${name} not found (web/public/forms).`); return r.arrayBuffer(); }));
@@ -106,11 +133,13 @@ export async function buildPackage(job, photos, { fetchTemplate } = {}) {
     y -= 6;
     for (const l of foot) { for (const w of wrap(safe(l), bold, 10, W - 2 * M)) { text(p, w, { x: M, y, size: 10, font: bold, color: NAVY }); y -= 13.5; } }
   }
-  async function formPage(bytes, fill, section) {
+  async function formPage(bytes, fill, section, marks) {
     const f = await PDFDocument.load(bytes);
     const form = f.getForm();
-    fill(form);
-    form.updateFieldAppearances(await f.embedFont(StandardFonts.Helvetica));
+    const helv = await f.embedFont(StandardFonts.Helvetica);
+    fill(form, helv);
+    form.updateFieldAppearances(helv);
+    marks?.(f, form);
     form.flatten();
     const [pg] = await doc.copyPages(f, [0]);
     doc.addPage(pg);
@@ -121,7 +150,13 @@ export async function buildPackage(job, photos, { fetchTemplate } = {}) {
   const setYN = (form, name, v) => { if (v === true) form.getRadioGroup(name).select(YES); else if (v === false) form.getRadioGroup(name).select(NO); };
 
   // ---------- Remodel Scope Form ----------
-  function fillScopeSlot(form, i, b) {
+  // The door size blanks are short: shrink "59 15/16" so it doesn't run into the W and H.
+  function setFitted(form, name, v, f) {
+    setText(form, name, v);
+    if (!v) return;
+    form.getTextField(name).acroField.setDefaultAppearance(`/Helv ${Math.max(4.8, Math.min(7, 16 / f.widthOfTextAtSize(v, 1))).toFixed(2)} Tf 0 g`);
+  }
+  function fillScopeSlot(form, i, b, f) {
     const m = SB[i], main = b.openings[0];
     const t = {
       descType: b.kpsType && b.kpsType !== b.name ? `${b.name} (${b.kpsType})` : b.name,
@@ -131,11 +166,12 @@ export async function buildPackage(job, photos, { fetchTemplate } = {}) {
       windowLength: b.windows ? fdu(b.windowLength) : '', windowHeight: b.windows ? fdu(b.windowHeight) : '', windowHeightFromFloor: b.windows ? fdu(b.windowFromFloor) : '',
     };
     if (main) Object.assign(t, {
-      doorWidth: fd(main.width), doorHeight: fd(main.height), offsetDepth: main.offsetsNeeded ? fdu(main.offsetDepth) : '',
+      offsetDepth: main.offsetsNeeded === true ? fdu(main.offsetDepth) : '',
       curbHeightInt: main.curbs && main.curbInt ? fdu(main.curbHeightInt) : '', curbHeightExt: main.curbs && main.curbExt ? fdu(main.curbHeightExt) : '',
       bollardDistance: main.bollards ? fdu(main.bollardDistance) : '',
     });
     for (const [k, v] of Object.entries(t)) setText(form, m.text[k], v);
+    for (const k of ['doorWidth', 'doorHeight']) setFitted(form, m.text[k], fd(main?.[k]), f);
     setYN(form, m.yn.coveBase, b.coveBase);
     setYN(form, m.yn.windows, b.windows);
     setYN(form, m.yn.concealedTops, b.concealedTops);
@@ -171,7 +207,7 @@ export async function buildPackage(job, photos, { fetchTemplate } = {}) {
           glassSectionLayout: lineup.layout, manufacturer: lineup.manufacturer, modelSerial: lineup.modelSerial, notes: lineup.notes });
       } else {
         Object.assign(t, { rackNo: o.rackNo, openingWidth: fd(o.width), openingHeight: fd(o.height), doorType: doorTypeLabel(o.type), slideSwingDirection: o.direction,
-          manufacturer: o.manufacturer, modelSerial: o.modelSerial, doorOffsets: o.offsetsNeeded ? fd(o.offsetDepth) : o.offsetsNeeded === false ? 'None' : '',
+          manufacturer: o.manufacturer, modelSerial: o.modelSerial, doorOffsets: o.offsetsNeeded === true ? fd(o.offsetDepth) : o.offsetsNeeded === false ? 'None' : '',
           floorDrains: o.floorDrains, notes: o.notes });
         if (o.jambGuard) form.getRadioGroup('jambGuard').select(o.jambGuard);
         if (o.curbs != null) form.getRadioGroup('curbs').select(o.curbs ? 'Yes' : 'No');
@@ -224,11 +260,11 @@ export async function buildPackage(job, photos, { fetchTemplate } = {}) {
   };
   for (const prim of primaries) {
     const group = [prim, ...job.boxes.filter(x => x !== prim && x.role === 'connecting' && x.connectsTo === prim.id).slice(0, 2)];
-    await formPage(scopeBytes, form => {
+    await formPage(scopeBytes, (form, f) => {
       for (const [k, v] of Object.entries({ storeNo: job.storeNo, cityState: city, date: dmy(job.surveyDate), serviceTechName: job.installer,
         serviceTechNo: job.installerPhone, wmTech: job.storeContact, wmTechPhone: job.storeContactPhone })) setText(form, SH[k], v);
-      group.forEach((b, i) => fillScopeSlot(form, i, b));
-    }, boxTitle(prim) + (group.length > 1 ? ` (with ${group.slice(1).map(boxTitle).join(', ')})` : ''));
+      group.forEach((b, i) => fillScopeSlot(form, i, b, f));
+    }, boxTitle(prim) + (group.length > 1 ? ` (with ${group.slice(1).map(boxTitle).join(', ')})` : ''), drawScopeMarks);
 
     for (const b of group) {
       let n = 0;
@@ -247,6 +283,8 @@ export async function buildPackage(job, photos, { fetchTemplate } = {}) {
       const sketches = ph.filter(p => p.shot === 'sketch');
       for (const [i, s] of sketches.entries()) await fullImagePage(`${boxTitle(b)}: drawing${sketches.length > 1 ? ` ${i + 1}` : ''}`, null, s, s.note);
       const rest = ph.filter(p => p.shot !== 'sketch');
+      const extra = extraRows(b);
+      if (extra.length) tablePage(`${boxTitle(b)}: other measurements`, null, 'Measured on site. The KPS forms have no blank for these.', ['Item', 'Measurement'], extra, []);
       if (b.notes?.trim()) tablePage(`${boxTitle(b)}: notes`, null, b.notes, [], [], []);
       if (rest.length) await photoPages(boxTitle(b), null, rest);
     }

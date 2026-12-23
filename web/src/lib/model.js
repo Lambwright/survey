@@ -1,6 +1,7 @@
 // Survey data model. One job holds boxes; a box holds openings (one Door Info Sheet each) and
 // reach-in lineups. Every measurement is a dim: { v: sixteenths|null, raw: 'as typed', note? }.
-// Y/N answers are true / false / null (null = not answered yet).
+// Y/N answers are true / false / null (null = not answered yet). offsetsNeeded can also be 'unsure'.
+// Surveys saved before a field was added don't have it: treat missing as not answered.
 
 export const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
 export const dim = () => ({ v: null, raw: '' });
@@ -41,10 +42,10 @@ export function newBox(n = 1) {
   return {
     id: uid(), name: `Box ${n}`, kpsType: '', role: 'primary', connectsTo: '',
     intFinish: '', extFinish: '', floorIntFinish: '', floorExtFinish: '',
-    coveBase: null, coveBaseFinish: '', kysorSerial: '',
+    coveBase: null, coveBaseFinish: '', coveBaseHeight: dim(), kysorSerial: '',
     wallThick: dim(), intWidth: dim(), intLength: dim(), intHeight: dim(), extHeight: dim(),
     windows: null, windowLength: dim(), windowHeight: dim(), windowFromFloor: dim(),
-    concealedTops: null, notes: '',
+    concealedTops: null, topThick: dim(), battens: null, dropCeiling: null, dropCeilingHeight: dim(), notes: '',
     openings: [], lineups: [],
   };
 }
@@ -52,7 +53,9 @@ export function newBox(n = 1) {
 export function newOpening(n = 1) {
   return {
     id: uid(), name: `Door ${n}`, wall: '', type: '', direction: '',
-    width: dim(), height: dim(), intFinish: '', extFinish: '', wallThick: dim(),
+    width: dim(), height: dim(), doorWidth: dim(), doorHeight: dim(), // opening, then the door itself
+    clearLeft: dim(), clearRight: dim(), beside: '', // from the edge of the opening, not the door or frame
+    intFinish: '', extFinish: '', wallThick: dim(),
     manufacturer: '', modelSerial: '', rackNo: '',
     jambGuard: '', offsetsNeeded: null, offsetDepth: dim(),
     curbs: null, curbInt: false, curbExt: false, curbHeightInt: dim(), curbHeightExt: dim(),

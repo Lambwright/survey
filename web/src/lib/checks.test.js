@@ -46,6 +46,42 @@ describe('box and door checks', () => {
   });
 });
 
+describe('door size, offsets and the questions the forms leave out', () => {
+  const setup = (box, door) => { const job = newJob(), b = newBox(), o = newOpening(); Object.assign(o, { type: 'swing' }, door); Object.assign(b, { openings: [o] }, box); job.boxes = [b];
+    const c = runChecks(job); return { b, o, level: id => c.find(x => x.id === id)?.level }; };
+  it('asks for the door itself, and spots a door and opening that match or are swapped', () => {
+    let s = setup({}, { width: d('62'), height: d('95') });
+    expect(s.level(`o:${s.o.id}:doorsize`)).toBe('block');
+    s = setup({}, { width: d('62'), height: d('96 3/4'), doorWidth: d('62'), doorHeight: d('95 11/16') });
+    expect(s.level(`o:${s.o.id}:doorsize`)).toBeUndefined();
+    expect(s.level(`o:${s.o.id}:doorWidth:same`)).toBe('warn');
+    expect(s.level(`o:${s.o.id}:doorHeight:small`)).toBe('warn');
+  });
+  it('offsets: "Not sure" is an answer, blank is not', () => {
+    let s = setup({}, { offsetsNeeded: 'unsure' });
+    expect(s.level(`o:${s.o.id}:offsets`)).toBeUndefined();
+    expect(s.level(`o:${s.o.id}:offsetdepth`)).toBeUndefined();
+    expect(s.level(`o:${s.o.id}:offsetsunsure`)).toBe('warn');
+    s = setup({}, {});
+    expect(s.level(`o:${s.o.id}:offsets`)).toBe('block');
+  });
+  it('a box with no door blocks; a connecting box only warns', () => {
+    let s = setup({ openings: [] });
+    expect(s.level(`box:${s.b.id}:nodoors`)).toBe('block');
+    s = setup({ openings: [], role: 'connecting' });
+    expect(s.level(`box:${s.b.id}:nodoors`)).toBe('warn');
+  });
+  it('surveys saved before these questions existed still open, and are asked them', () => {
+    const s = setup({ topThick: undefined, battens: undefined, dropCeiling: undefined }, { doorWidth: undefined, doorHeight: undefined, clearLeft: undefined });
+    for (const k of ['topThick', 'battens', 'dropCeiling']) expect(s.level(`box:${s.b.id}:${k}`)).toBe('block');
+    expect(s.level(`o:${s.o.id}:clear`)).toBe('block');
+  });
+  it('heights that do not add up are flagged', () => {
+    expect((s => s.level(`box:${s.b.id}:heightsum`))(setup({ intHeight: d('120 13/16'), extHeight: d('124 3/4'), topThick: d('4') }))).toBeUndefined();
+    expect((s => s.level(`box:${s.b.id}:heightsum`))(setup({ intHeight: d('120 13/16'), extHeight: d('128'), topThick: d('4') }))).toBe('warn');
+  });
+});
+
 describe('deadline', () => {
   it('3 pm Central less 30 min shows as 1:30 pm in BC (winter)', () => {
     const { submitBy } = deadlines('2026-12-03', 30);
